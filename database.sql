@@ -1,3 +1,6 @@
+-- Pilih database target di phpMyAdmin sebelum mengimpor skrip ini.
+-- Skrip tidak membuat VIEW agar kompatibel dengan hosting yang membatasi CREATE VIEW.
+
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
@@ -122,48 +125,6 @@ CREATE TABLE IF NOT EXISTS log_aktivitas (
     INDEX idx_log_waktu (waktu_aktivitas),
     INDEX idx_log_tabel_record (tabel_terkait, record_id)
 ) ENGINE=InnoDB;
-
--- Stok tersedia dihitung dari alat yang sedang disetujui atau dipinjam.
-CREATE OR REPLACE VIEW v_stok_alat AS
-SELECT
-    a.id AS alat_id,
-    a.kode_alat,
-    a.nama,
-    a.kategori_id,
-    a.stok_total,
-    COALESCE(SUM(
-        CASE
-            WHEN p.status IN (
-                'disetujui',
-                'dipinjam',
-                'menunggu_verifikasi_pengembalian'
-            ) THEN dp.jumlah
-            ELSE 0
-        END
-    ), 0) AS stok_dipinjam,
-    a.stok_total - COALESCE(SUM(
-        CASE
-            WHEN p.status IN (
-                'disetujui',
-                'dipinjam',
-                'menunggu_verifikasi_pengembalian'
-            ) THEN dp.jumlah
-            ELSE 0
-        END
-    ), 0) AS stok_tersedia,
-    a.kondisi,
-    a.status
-FROM alat AS a
-LEFT JOIN detail_peminjaman AS dp ON dp.alat_id = a.id
-LEFT JOIN peminjaman AS p ON p.id = dp.peminjaman_id
-GROUP BY
-    a.id,
-    a.kode_alat,
-    a.nama,
-    a.kategori_id,
-    a.stok_total,
-    a.kondisi,
-    a.status;
 
 INSERT INTO kategori (nama, deskripsi) VALUES
     ('Komputer', 'Komputer dan perangkat komputasi'),

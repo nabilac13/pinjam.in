@@ -121,12 +121,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($previousImage === false) {
                         throw new InvalidArgumentException('Perangkat yang akan diubah tidak ditemukan.');
                     }
-                    $reservedStatement = $pdo->prepare(
-                        'SELECT stok_dipinjam FROM v_stok_alat WHERE alat_id = :id'
-                    );
-                    $reservedStatement->execute(['id' => $equipmentId]);
-                    $reserved = $reservedStatement->fetchColumn();
-                    if ($reserved === false || $stock < (int) $reserved) {
+                    $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+                    $currentStock = getEquipmentAvailability($pdo, $today, $today, null, true);
+                    $reserved = $currentStock[$equipmentId]['reserved'] ?? null;
+                    if ($reserved === null || $stock < $reserved) {
                         throw new InvalidArgumentException('Stok total tidak boleh kurang dari unit yang sedang dipinjam.');
                     }
                 }
@@ -361,6 +359,9 @@ if ($admin && !$databaseError) {
                     p.tanggal_rencana_pinjam,
                     p.tanggal_rencana_kembali,
                     p.status,
+                    p.catatan_peminjam,
+                    p.tanggal_disetujui,
+                    p.tanggal_diambil,
                     r.status AS status_pengembalian,
                     r.tanggal_pengajuan AS tanggal_pengajuan_pengembalian,
                     r.catatan_peminjam AS catatan_pengembalian,
@@ -388,6 +389,9 @@ if ($admin && !$databaseError) {
                     p.tanggal_rencana_pinjam,
                     p.tanggal_rencana_kembali,
                     p.status,
+                    p.catatan_peminjam,
+                    p.tanggal_disetujui,
+                    p.tanggal_diambil,
                     r.status,
                     r.tanggal_pengajuan,
                     r.catatan_peminjam,
@@ -398,13 +402,20 @@ if ($admin && !$databaseError) {
 
             $equipmentStatement = $pdo->query(
                 "SELECT a.id, a.kode_alat, a.nama, a.deskripsi, a.gambar, a.stok_total, a.kondisi, a.status,
-                        a.kategori_id, k.nama AS kategori, s.stok_dipinjam, s.stok_tersedia
+                        a.kategori_id, k.nama AS kategori
                  FROM alat AS a
                  INNER JOIN kategori AS k ON k.id = a.kategori_id
-                 INNER JOIN v_stok_alat AS s ON s.alat_id = a.id
                  ORDER BY a.nama"
             );
             $equipment = $equipmentStatement->fetchAll();
+            $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+            $currentStock = getEquipmentAvailability($pdo, $today, $today, null, true);
+            foreach ($equipment as &$equipmentItem) {
+                $stock = $currentStock[(int) $equipmentItem['id']] ?? ['reserved' => 0, 'available' => 0];
+                $equipmentItem['stok_dipinjam'] = $stock['reserved'];
+                $equipmentItem['stok_tersedia'] = $stock['available'];
+            }
+            unset($equipmentItem);
             $categoryStatement = $pdo->query('SELECT id, nama FROM kategori ORDER BY nama');
             $categories = $categoryStatement->fetchAll();
             $userStatement = $pdo->query(

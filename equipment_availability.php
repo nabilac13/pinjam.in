@@ -1,8 +1,15 @@
 <?php
 
-function getEquipmentAvailability(PDO $pdo, string $startDate, string $endDate, ?int $excludeLoanId = null): array
+function getEquipmentAvailability(
+    PDO $pdo,
+    string $startDate,
+    string $endDate,
+    ?int $excludeLoanId = null,
+    bool $includeUnavailable = false
+): array
 {
     $excludeClause = $excludeLoanId === null ? '' : ' AND p.id <> :exclude_loan_id';
+    $equipmentFilter = $includeUnavailable ? '' : "WHERE a.status = 'aktif' AND a.kondisi = 'baik'";
     $statement = $pdo->prepare(
         "SELECT a.id, a.stok_total,
                 COALESCE(SUM(CASE WHEN p.id IS NOT NULL THEN dp.jumlah ELSE 0 END), 0) AS reserved
@@ -18,7 +25,7 @@ function getEquipmentAvailability(PDO $pdo, string $startDate, string $endDate, 
            )
            AND p.tanggal_rencana_pinjam <= :end_date
            AND p.tanggal_rencana_kembali >= :start_date{$excludeClause}
-         WHERE a.status = 'aktif' AND a.kondisi = 'baik'
+         {$equipmentFilter}
          GROUP BY a.id, a.stok_total
          ORDER BY a.id"
     );

@@ -30,23 +30,19 @@ try {
     ensureEquipmentImageSchema($pdo);
 
     $statement = $pdo->query(
-        "SELECT s.alat_id AS id, s.nama, k.nama AS kategori, s.stok_total AS stok,
-                s.stok_dipinjam AS dipinjam, s.stok_tersedia AS tersedia,
-                a.deskripsi, a.gambar, s.kondisi
-         FROM v_stok_alat AS s
-         INNER JOIN kategori AS k ON k.id = s.kategori_id
-         INNER JOIN alat AS a ON a.id = s.alat_id
-         WHERE s.status = 'aktif' AND s.kondisi = 'baik'
-         ORDER BY k.nama, s.nama"
+        "SELECT a.id, a.nama, k.nama AS kategori, a.stok_total AS stok,
+                a.deskripsi, a.gambar, a.kondisi
+         FROM alat AS a
+         INNER JOIN kategori AS k ON k.id = a.kategori_id
+         WHERE a.status = 'aktif' AND a.kondisi = 'baik'
+         ORDER BY k.nama, a.nama"
     );
     $colors = ['Komputer' => 'laptop', 'Jaringan' => 'network', 'Periferal' => 'peripheral', 'Elektronik' => 'projector'];
     foreach ($statement->fetchAll() as $item) {
         $item['id'] = (int) $item['id'];
         $item['stok'] = (int) $item['stok'];
-        $item['dipinjam'] = (int) $item['dipinjam'];
         $item['gambar'] = $item['gambar'] ?: null;
         $item['warna'] = $colors[$item['kategori']] ?? 'laptop';
-        $item['label'] = $item['tersedia'] > 0 ? 'Tersedia' : '';
         $alat[] = $item;
     }
 
