@@ -1,9 +1,3 @@
-CREATE DATABASE IF NOT EXISTS peminjaman_alat
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-USE peminjaman_alat;
-
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
