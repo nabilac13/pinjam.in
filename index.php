@@ -53,12 +53,16 @@ try {
     if ($user) {
         $historyStatement = $pdo->prepare(
             "SELECT p.id, p.kode_peminjaman, p.tanggal_rencana_pinjam, p.tanggal_rencana_kembali, p.status,
+                    r.status AS status_pengembalian, r.tanggal_pengajuan AS tanggal_pengajuan_pengembalian,
+                    r.catatan_peminjam AS catatan_pengembalian, r.catatan_petugas AS catatan_petugas_pengembalian,
                     COALESCE(GROUP_CONCAT(CONCAT(a.nama, ' (', dp.jumlah, ')') ORDER BY a.nama SEPARATOR ', '), '') AS daftar_alat
              FROM peminjaman AS p
              LEFT JOIN detail_peminjaman AS dp ON dp.peminjaman_id = p.id
              LEFT JOIN alat AS a ON a.id = dp.alat_id
+             LEFT JOIN pengembalian AS r ON r.peminjaman_id = p.id
              WHERE p.peminjam_id = :user_id
-             GROUP BY p.id, p.kode_peminjaman, p.tanggal_rencana_pinjam, p.tanggal_rencana_kembali, p.status
+             GROUP BY p.id, p.kode_peminjaman, p.tanggal_rencana_pinjam, p.tanggal_rencana_kembali, p.status,
+                      r.status, r.tanggal_pengajuan, r.catatan_peminjam, r.catatan_petugas
              ORDER BY p.tanggal_pengajuan DESC
              LIMIT 20"
         );
@@ -77,6 +81,8 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f0ede4">
     <title>Pinjam.in — Peminjaman Perangkat IT</title>
+    <link rel="icon" type="image/png" href="assets/site-logo.png">
+    <link rel="apple-touch-icon" href="assets/site-logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -127,6 +133,6 @@ try {
             JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
         ) ?>;
     </script>
-    <script type="text/babel" src="app.jsx"></script>
+    <script type="text/babel" src="app.jsx?v=<?= filemtime(__DIR__ . '/app.jsx') ?>"></script>
 </body>
 </html>

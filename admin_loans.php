@@ -55,6 +55,10 @@ try {
             p.tanggal_rencana_pinjam,
             p.tanggal_rencana_kembali,
             p.status,
+            r.status AS status_pengembalian,
+            r.tanggal_pengajuan AS tanggal_pengajuan_pengembalian,
+            r.catatan_peminjam AS catatan_pengembalian,
+            r.catatan_petugas AS catatan_petugas_pengembalian,
             COALESCE(
                 GROUP_CONCAT(
                     CONCAT(a.nama, ' (', dp.jumlah, ' unit)')
@@ -67,6 +71,7 @@ try {
          INNER JOIN users AS u ON u.id = p.peminjam_id
          LEFT JOIN detail_peminjaman AS dp ON dp.peminjaman_id = p.id
          LEFT JOIN alat AS a ON a.id = dp.alat_id
+         LEFT JOIN pengembalian AS r ON r.peminjaman_id = p.id
          GROUP BY
             p.id,
             p.kode_peminjaman,
@@ -76,7 +81,11 @@ try {
             p.tanggal_pengajuan,
             p.tanggal_rencana_pinjam,
             p.tanggal_rencana_kembali,
-            p.status
+            p.status,
+            r.status,
+            r.tanggal_pengajuan,
+            r.catatan_peminjam,
+            r.catatan_petugas
          ORDER BY p.tanggal_pengajuan DESC"
     );
     respondAdminLoans(200, ['loans' => $statement->fetchAll()]);

@@ -5,6 +5,7 @@ session_set_cookie_params([
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
 session_start();
+require_once __DIR__ . '/equipment_availability.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -166,12 +167,14 @@ try {
         }
 
         $pdo->beginTransaction();
-        $ids = array_keys($quantities);
+        $ids = array_map('intval', array_keys($quantities));
+        sort($ids, SORT_NUMERIC);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $lockStatement = $pdo->prepare(
             "SELECT a.id, a.nama, a.stok_total, a.status, a.kondisi
              FROM alat AS a
              WHERE a.id IN ({$placeholders})
+             ORDER BY a.id
              FOR UPDATE"
         );
         $lockStatement->execute($ids);
@@ -181,18 +184,11 @@ try {
             respond(422, ['error' => 'Ada perangkat yang sudah tidak tersedia. Muat ulang katalog.']);
         }
 
-        $availableStatement = $pdo->prepare(
-            "SELECT COALESCE(SUM(dp.jumlah), 0)
-             FROM detail_peminjaman AS dp
-             INNER JOIN peminjaman AS p ON p.id = dp.peminjaman_id
-             WHERE dp.alat_id = :alat_id
-               AND p.status IN ('disetujui', 'dipinjam', 'menunggu_verifikasi_pengembalian')"
-        );
+        $availability = getEquipmentAvailability($pdo, $start, $end);
         foreach ($equipment as $device) {
-            $availableStatement->execute(['alat_id' => $device['id']]);
-            $reserved = (int) $availableStatement->fetchColumn();
+            $available = $availability[(int) $device['id']]['available'] ?? 0;
             if ($device['status'] !== 'aktif' || $device['kondisi'] !== 'baik'
-                || (int) $device['stok_total'] - $reserved < $quantities[$device['id']]) {
+                || $available < $quantities[$device['id']]) {
                 $pdo->rollBack();
                 respond(409, ['error' => 'Stok ' . $device['nama'] . ' tidak mencukupi.']);
             }
@@ -248,23 +244,38 @@ try {
         }
 
         $existingStatement = $pdo->prepare(
-            "SELECT id FROM pengembalian WHERE peminjaman_id = :loan_id LIMIT 1"
+            "SELECT id, status FROM pengembalian WHERE peminjaman_id = :loan_id LIMIT 1 FOR UPDATE"
         );
         $existingStatement->execute(['loan_id' => $loanId]);
-        if ($existingStatement->fetch()) {
+        $existingReturn = $existingStatement->fetch();
+        if ($existingReturn && $existingReturn['status'] !== 'ditolak') {
             $pdo->rollBack();
             respond(409, ['error' => 'Permintaan pengembalian sudah diajukan.']);
         }
 
-        $insertReturn = $pdo->prepare(
-            "INSERT INTO pengembalian
-                (peminjaman_id, status, catatan_peminjam)
-             VALUES (:loan_id, 'menunggu_verifikasi', :catatan)"
-        );
-        $insertReturn->execute([
-            'loan_id' => $loanId,
-            'catatan' => $note !== '' ? $note : null,
-        ]);
+        if ($existingReturn) {
+            $returnStatement = $pdo->prepare(
+                "UPDATE pengembalian
+                 SET status = 'menunggu_verifikasi', tanggal_pengajuan = NOW(),
+                     tanggal_verifikasi = NULL, diverifikasi_oleh = NULL,
+                     catatan_peminjam = :catatan, catatan_petugas = NULL
+                 WHERE id = :id"
+            );
+            $returnStatement->execute([
+                'catatan' => $note !== '' ? $note : null,
+                'id' => $existingReturn['id'],
+            ]);
+        } else {
+            $insertReturn = $pdo->prepare(
+                "INSERT INTO pengembalian
+                    (peminjaman_id, status, catatan_peminjam)
+                 VALUES (:loan_id, 'menunggu_verifikasi', :catatan)"
+            );
+            $insertReturn->execute([
+                'loan_id' => $loanId,
+                'catatan' => $note !== '' ? $note : null,
+            ]);
+        }
         $updateLoan = $pdo->prepare(
             "UPDATE peminjaman SET status = 'menunggu_verifikasi_pengembalian'
              WHERE id = :id"

@@ -6,6 +6,7 @@ session_set_cookie_params([
 ]);
 session_start();
 require_once __DIR__ . '/equipment_image.php';
+require_once __DIR__ . '/equipment_availability.php';
 
 function databaseConnection()
 {
@@ -40,6 +41,11 @@ $users = [];
 $categories = [];
 $pdo = null;
 $newEquipmentImage = null;
+$adminSectionIds = ['overview', 'peminjaman', 'perangkat', 'akun', 'laporan'];
+$requestedSection = $_GET['section'] ?? ($_POST['section'] ?? '');
+$activeSection = in_array($requestedSection, $adminSectionIds, true) ? $requestedSection : 'overview';
+$submittedSection = $_POST['section'] ?? '';
+$redirectSection = in_array($submittedSection, $adminSectionIds, true) ? $submittedSection : 'overview';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $submittedToken = $_POST['csrf_token'] ?? '';
@@ -89,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['admin_notice'] = 'Password admin berhasil diubah.';
                 session_regenerate_id(true);
                 $_SESSION['admin_csrf'] = bin2hex(random_bytes(32));
-                header('Location: admin.php');
+                header('Location: admin.php?section=' . rawurlencode($redirectSection));
                 exit;
             } elseif ($action === 'equipment_save') {
                 $equipmentId = filter_var($_POST['equipment_id'] ?? '', FILTER_VALIDATE_INT);
@@ -168,6 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($action === 'loan_status') {
                 $loanId = filter_var($_POST['loan_id'] ?? '', FILTER_VALIDATE_INT);
                 $nextStatus = $_POST['status'] ?? '';
+                $returnNote = trim((string) ($_POST['return_note'] ?? ''));
                 if (!$loanId) {
                     throw new InvalidArgumentException('Transaksi yang dipilih tidak valid.');
                 }
@@ -178,12 +185,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $transitions = [
                     'menunggu_persetujuan' => ['disetujui', 'ditolak'],
                     'disetujui' => ['dipinjam'],
-                    'dipinjam' => ['selesai'],
                     'menunggu_verifikasi_pengembalian' => ['dipinjam', 'selesai'],
                 ];
                 if (!$currentStatus || !in_array($nextStatus, $transitions[$currentStatus] ?? [], true)) {
                     $pdo->rollBack();
                     throw new InvalidArgumentException('Perubahan status peminjaman tidak diizinkan.');
+                }
+                if ($currentStatus === 'menunggu_persetujuan' && $nextStatus === 'disetujui') {
+                    $periodStatement = $pdo->prepare(
+                        'SELECT tanggal_rencana_pinjam, tanggal_rencana_kembali FROM peminjaman WHERE id = :id'
+                    );
+                    $periodStatement->execute(['id' => $loanId]);
+                    $period = $periodStatement->fetch();
+                    $detailStatement = $pdo->prepare(
+                        'SELECT dp.alat_id, dp.jumlah, a.nama
+                         FROM detail_peminjaman AS dp
+                         INNER JOIN alat AS a ON a.id = dp.alat_id
+                         WHERE dp.peminjaman_id = :loan_id
+                         ORDER BY dp.alat_id'
+                    );
+                    $detailStatement->execute(['loan_id' => $loanId]);
+                    $requestedItems = $detailStatement->fetchAll();
+                    if (!$period || !$requestedItems) {
+                        $pdo->rollBack();
+                        throw new InvalidArgumentException('Data perangkat pada pengajuan ini tidak ditemukan.');
+                    }
+
+                    $equipmentIds = array_map(static function ($item) {
+                        return (int) $item['alat_id'];
+                    }, $requestedItems);
+                    $placeholders = implode(',', array_fill(0, count($equipmentIds), '?'));
+                    $equipmentLock = $pdo->prepare(
+                        "SELECT id FROM alat WHERE id IN ({$placeholders}) ORDER BY id FOR UPDATE"
+                    );
+                    $equipmentLock->execute($equipmentIds);
+                    $availability = getEquipmentAvailability(
+                        $pdo,
+                        $period['tanggal_rencana_pinjam'],
+                        $period['tanggal_rencana_kembali'],
+                        $loanId
+                    );
+                    foreach ($requestedItems as $item) {
+                        $remaining = $availability[(int) $item['alat_id']]['available'] ?? 0;
+                        if ($remaining < (int) $item['jumlah']) {
+                            $pdo->rollBack();
+                            throw new InvalidArgumentException(
+                                'Stok ' . $item['nama'] . ' tidak mencukupi pada tanggal peminjaman yang diajukan.'
+                            );
+                        }
+                    }
+                }
+                if ($currentStatus === 'menunggu_verifikasi_pengembalian') {
+                    if ($nextStatus === 'dipinjam' && ($returnNote === '' || mb_strlen($returnNote) > 2000)) {
+                        $pdo->rollBack();
+                        throw new InvalidArgumentException('Isi alasan penolakan pengembalian, maksimal 2000 karakter.');
+                    }
+                    $returnCheck = $pdo->prepare(
+                        "SELECT status FROM pengembalian WHERE peminjaman_id = :loan_id FOR UPDATE"
+                    );
+                    $returnCheck->execute(['loan_id' => $loanId]);
+                    if ($returnCheck->fetchColumn() !== 'menunggu_verifikasi') {
+                        $pdo->rollBack();
+                        throw new InvalidArgumentException('Permintaan pengembalian tidak ditemukan atau sudah diproses.');
+                    }
                 }
                 $statement = $pdo->prepare(
                     "UPDATE peminjaman
@@ -207,9 +271,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($nextStatus === 'dipinjam' && $currentStatus === 'menunggu_verifikasi_pengembalian') {
                     $returnStatement = $pdo->prepare(
                         "UPDATE pengembalian SET status = 'ditolak', diverifikasi_oleh = :admin_id,
-                         tanggal_verifikasi = NOW() WHERE peminjaman_id = :loan_id"
+                         tanggal_verifikasi = NOW(), catatan_petugas = :catatan_petugas
+                         WHERE peminjaman_id = :loan_id"
                     );
-                    $returnStatement->execute(['admin_id' => $admin['id'], 'loan_id' => $loanId]);
+                    $returnStatement->execute([
+                        'admin_id' => $admin['id'],
+                        'catatan_petugas' => $returnNote,
+                        'loan_id' => $loanId,
+                    ]);
                 }
                 $pdo->commit();
             } else {
@@ -224,7 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $statement->execute(['status' => $status, 'id' => $userId]);
             }
 
-            header('Location: admin.php');
+            header('Location: admin.php?section=' . rawurlencode($redirectSection));
             exit;
         } catch (InvalidArgumentException $exception) {
             if ($newEquipmentImage) {
@@ -292,6 +361,10 @@ if ($admin && !$databaseError) {
                     p.tanggal_rencana_pinjam,
                     p.tanggal_rencana_kembali,
                     p.status,
+                    r.status AS status_pengembalian,
+                    r.tanggal_pengajuan AS tanggal_pengajuan_pengembalian,
+                    r.catatan_peminjam AS catatan_pengembalian,
+                    r.catatan_petugas AS catatan_petugas_pengembalian,
                     COALESCE(
                         GROUP_CONCAT(
                             CONCAT(a.nama, ' (', dp.jumlah, ' unit)')
@@ -304,6 +377,7 @@ if ($admin && !$databaseError) {
                  INNER JOIN users AS u ON u.id = p.peminjam_id
                  LEFT JOIN detail_peminjaman AS dp ON dp.peminjaman_id = p.id
                  LEFT JOIN alat AS a ON a.id = dp.alat_id
+                 LEFT JOIN pengembalian AS r ON r.peminjaman_id = p.id
                  GROUP BY
                     p.id,
                     p.kode_peminjaman,
@@ -313,7 +387,11 @@ if ($admin && !$databaseError) {
                     p.tanggal_pengajuan,
                     p.tanggal_rencana_pinjam,
                     p.tanggal_rencana_kembali,
-                    p.status
+                    p.status,
+                    r.status,
+                    r.tanggal_pengajuan,
+                    r.catatan_peminjam,
+                    r.catatan_petugas
                  ORDER BY p.tanggal_pengajuan DESC"
             );
             $loans = $loanStatement->fetchAll();
@@ -353,6 +431,8 @@ function escapeHtml($value)
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f0ede4">
     <title>Admin — Pinjam.in Perangkat IT</title>
+    <link rel="icon" type="image/png" href="assets/site-logo.png">
+    <link rel="apple-touch-icon" href="assets/site-logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -399,6 +479,7 @@ function escapeHtml($value)
                 'users' => $users,
                 'csrfToken' => $_SESSION['admin_csrf'],
                 'loadError' => $databaseError,
+                'activeSection' => $activeSection,
             ],
             JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
         ) ?>;
@@ -406,6 +487,6 @@ function escapeHtml($value)
     <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script type="text/babel" src="admin.jsx"></script>
+    <script type="text/babel" src="admin.jsx?v=<?= filemtime(__DIR__ . '/admin.jsx') ?>"></script>
 </body>
 </html>

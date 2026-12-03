@@ -32,6 +32,8 @@ function escapeLoginHtml($value)
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f0ede4">
     <title>Masuk — Pinjam.in</title>
+    <link rel="icon" type="image/png" href="assets/site-logo.png">
+    <link rel="apple-touch-icon" href="assets/site-logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -48,7 +50,7 @@ function escapeLoginHtml($value)
 <body class="grid min-h-screen place-items-center bg-[#f0ede4] px-5 py-10 text-slate-800 antialiased">
     <main class="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-7 shadow-xl shadow-slate-900/[.04] sm:p-9">
         <a href="index.php" class="mb-8 inline-flex items-center gap-3" aria-label="Kembali ke Pinjam.in">
-            <span class="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-white"><span class="text-xl">▣</span></span>
+            <img src="assets/site-logo.png" alt="" class="h-10 w-10 rounded-xl object-contain">
             <span class="text-xl font-extrabold tracking-tight text-slate-900">pinjam<span class="text-blue-600">.in</span></span>
         </a>
         <p class="text-xs font-bold uppercase tracking-[.16em] text-blue-600">Akun Pinjam.in</p>
