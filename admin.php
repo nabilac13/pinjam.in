@@ -5,23 +5,13 @@ session_set_cookie_params([
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
 session_start();
+require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/equipment_image.php';
 require_once __DIR__ . '/equipment_availability.php';
 
-function databaseConnection()
+function adminDatabaseConnection()
 {
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $name = getenv('DB_NAME') ?: 'peminjaman_alat';
-    $user = getenv('DB_USER') ?: 'root';
-    $password = getenv('DB_PASSWORD') ?: '';
-    $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
-
-    $pdo = new PDO($dsn, $user, $password, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-        PDO::ATTR_TIMEOUT => 3,
-    ]);
+    $pdo = createDatabaseConnection();
     ensureEquipmentImageSchema($pdo);
     return $pdo;
 }
@@ -59,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     } elseif ($admin && in_array($_POST['action'] ?? '', ['equipment_save', 'equipment_delete', 'loan_status', 'user_status', 'password_change'], true)) {
         try {
-            $pdo = databaseConnection();
+            $pdo = adminDatabaseConnection();
             $activeStatement = $pdo->prepare(
                 "SELECT id FROM users WHERE id = :id AND role = 'admin' AND status = 'aktif' LIMIT 1"
             );
@@ -330,7 +320,7 @@ if (!$admin) {
 
 if ($admin && !$databaseError) {
     try {
-        $pdo = $pdo ?: databaseConnection();
+        $pdo = $pdo ?: adminDatabaseConnection();
         $statement = $pdo->prepare(
             "SELECT id, nama
              FROM users

@@ -1,6 +1,3 @@
--- Pilih database target di phpMyAdmin sebelum mengimpor skrip ini.
--- Skrip tidak membuat VIEW agar kompatibel dengan hosting yang membatasi CREATE VIEW.
-
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
@@ -133,18 +130,19 @@ INSERT INTO kategori (nama, deskripsi) VALUES
     ('Elektronik', 'Perangkat elektronik pendukung')
 ON DUPLICATE KEY UPDATE nama = VALUES(nama);
 
-INSERT INTO alat (kategori_id, kode_alat, nama, deskripsi, stok_total, kondisi, status)
-SELECT k.id, seed.kode_alat, seed.nama, seed.deskripsi, seed.stok_total, 'baik', 'aktif'
+INSERT INTO alat (kategori_id, kode_alat, nama, deskripsi, gambar, stok_total, kondisi, status)
+SELECT k.id, seed.kode_alat, seed.nama, seed.deskripsi, seed.gambar, seed.stok_total, 'baik', 'aktif'
 FROM (
     SELECT 'Komputer' AS kategori, 'IT-LTP-001' AS kode_alat, 'Laptop ASUS Vivobook' AS nama,
-           'Laptop untuk presentasi, desain, dan kebutuhan kerja.' AS deskripsi, 6 AS stok_total
-    UNION ALL SELECT 'Komputer', 'IT-PC-001', 'Komputer Desktop', 'Komputer untuk kebutuhan kerja dan laboratorium.', 4
-    UNION ALL SELECT 'Jaringan', 'IT-RT-001', 'Router Wi-Fi', 'Router untuk kebutuhan konektivitas jaringan.', 3
-    UNION ALL SELECT 'Periferal', 'IT-MON-001', 'Monitor LED', 'Monitor untuk komputer desktop.', 5
-    UNION ALL SELECT 'Periferal', 'IT-KBD-001', 'Keyboard USB', 'Keyboard USB untuk komputer desktop.', 8
-    UNION ALL SELECT 'Elektronik', 'IT-PRO-001', 'Proyektor Epson EB-E01', 'Proyektor untuk rapat dan presentasi.', 3
+           'Laptop untuk presentasi, desain, dan kebutuhan kerja.' AS deskripsi, 6 AS stok_total, NULL AS gambar
+    UNION ALL SELECT 'Komputer', 'IT-PC-001', 'Komputer Desktop', 'Komputer untuk kebutuhan kerja dan laboratorium.', 4, NULL
+    UNION ALL SELECT 'Jaringan', 'IT-RT-001', 'Router Wi-Fi', 'Router untuk kebutuhan konektivitas jaringan.', 3, NULL
+    UNION ALL SELECT 'Periferal', 'IT-MON-001', 'Monitor LED', 'Monitor untuk komputer desktop.', 5, NULL
+    UNION ALL SELECT 'Periferal', 'IT-KBD-001', 'Keyboard USB', 'Keyboard USB untuk komputer desktop.', 8, NULL
+    UNION ALL SELECT 'Elektronik', 'IT-PRO-001', 'Proyektor Epson EB-E01', 'Proyektor untuk rapat dan presentasi.', 3, 'images/proyektor.jpg'
 ) AS seed
 INNER JOIN kategori AS k ON k.nama = seed.kategori
 ON DUPLICATE KEY UPDATE
     nama = VALUES(nama),
-    deskripsi = VALUES(deskripsi);
+    deskripsi = VALUES(deskripsi),
+    gambar = IF(alat.gambar IS NULL OR alat.gambar = '', VALUES(gambar), alat.gambar);

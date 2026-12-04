@@ -5,6 +5,7 @@ session_set_cookie_params([
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
 session_start();
+require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/equipment_image.php';
 
 if (empty($_SESSION['public_csrf'])) {
@@ -17,16 +18,7 @@ $databaseError = '';
 $user = $_SESSION['public_user'] ?? null;
 
 try {
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $name = getenv('DB_NAME') ?: 'peminjaman_alat';
-    $dbUser = getenv('DB_USER') ?: 'root';
-    $password = getenv('DB_PASSWORD') ?: '';
-    $pdo = new PDO("mysql:host={$host};dbname={$name};charset=utf8mb4", $dbUser, $password, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-        PDO::ATTR_TIMEOUT => 3,
-    ]);
+    $pdo = createDatabaseConnection();
     ensureEquipmentImageSchema($pdo);
 
     $statement = $pdo->query(

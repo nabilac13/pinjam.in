@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/equipment_availability.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -23,16 +24,7 @@ if (!isValidAvailabilityDate($startDate) || !isValidAvailabilityDate($endDate)
 }
 
 try {
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $name = getenv('DB_NAME') ?: 'peminjaman_alat';
-    $user = getenv('DB_USER') ?: 'root';
-    $password = getenv('DB_PASSWORD') ?: '';
-    $pdo = new PDO("mysql:host={$host};dbname={$name};charset=utf8mb4", $user, $password, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-        PDO::ATTR_TIMEOUT => 3,
-    ]);
+    $pdo = createDatabaseConnection();
 
     respondAvailability(200, [
         'availability' => getEquipmentAvailability($pdo, $startDate, $endDate),

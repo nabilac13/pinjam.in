@@ -5,6 +5,7 @@ session_set_cookie_params([
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
 session_start();
+require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/equipment_availability.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -14,22 +15,6 @@ function respond($status, $payload)
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
     exit;
-}
-
-function apiDatabaseConnection()
-{
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $name = getenv('DB_NAME') ?: 'peminjaman_alat';
-    $user = getenv('DB_USER') ?: 'root';
-    $password = getenv('DB_PASSWORD') ?: '';
-    $dsn = "mysql:host={$host};dbname={$name};charset=utf8mb4";
-
-    return new PDO($dsn, $user, $password, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-        PDO::ATTR_TIMEOUT => 3,
-    ]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -49,7 +34,7 @@ if (!is_string($token) || empty($_SESSION['public_csrf']) || !hash_equals($_SESS
 $action = $input['action'] ?? '';
 
 try {
-    $pdo = apiDatabaseConnection();
+    $pdo = createDatabaseConnection();
 
     if ($action === 'register') {
         $name = trim((string) ($input['nama'] ?? ''));
