@@ -16,6 +16,7 @@ const adminSections = [
     { id: "perangkat", label: "Perangkat IT", icon: "box" },
     { id: "akun", label: "Akun peminjam", icon: "users" },
     { id: "laporan", label: "Laporan", icon: "home" },
+    { id: "profil", label: "Profil admin", icon: "user" },
 ];
 
 function AdminIcon({ name, className = "h-5 w-5" }) {
@@ -26,6 +27,8 @@ function AdminIcon({ name, className = "h-5 w-5" }) {
         search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
         logout: <><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></>,
         calendar: <><path d="M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z" /></>,
+        menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
+        user: <><path d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" /></>,
         arrow: <><path d="M5 12h14m-6-6 6 6-6 6" /></>,
         plus: <><path d="M12 5v14m-7-7h14" /></>,
         edit: <><path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></>,
@@ -59,6 +62,9 @@ function AdminApp() {
     const [activeSection, setActiveSection] = useState(window.adminDashboardData.activeSection || "overview");
     const [editing, setEditing] = useState(null);
     const [passwordOpen, setPasswordOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
 
     useEffect(() => {
         let active = true;
@@ -86,6 +92,25 @@ function AdminApp() {
         };
     }, []);
 
+    useEffect(() => {
+        if (!mobileSidebarOpen) return undefined;
+        const closeOnEscape = event => {
+            if (event.key === "Escape") setMobileSidebarOpen(false);
+        };
+        document.addEventListener("keydown", closeOnEscape);
+        return () => document.removeEventListener("keydown", closeOnEscape);
+    }, [mobileSidebarOpen]);
+
+    useEffect(() => {
+        const updateViewport = () => {
+            const desktop = window.matchMedia("(min-width: 1024px)").matches;
+            setIsDesktop(desktop);
+            if (desktop) setMobileSidebarOpen(false);
+        };
+        window.addEventListener("resize", updateViewport);
+        return () => window.removeEventListener("resize", updateViewport);
+    }, []);
+
     const pendingCount = loadError ? "—" : loans.filter(loan =>
         loan.status === "menunggu_persetujuan" || loan.status === "menunggu_verifikasi_pengembalian"
     ).length;
@@ -98,45 +123,67 @@ function AdminApp() {
         });
     }, [loans, search, statusFilter]);
     const currentSection = adminSections.find(section => section.id === activeSection) || adminSections[0];
+    const adminInitials = admin.nama.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "A";
+    const showSidebarLabels = !sidebarCollapsed || mobileSidebarOpen;
+    const sidebarExpanded = isDesktop ? !sidebarCollapsed : mobileSidebarOpen;
+    const navigateSection = section => {
+        setActiveSection(section);
+        setMobileSidebarOpen(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
 
     return <div className="min-h-screen lg:flex">
-        <aside className="sticky top-0 hidden h-screen w-[250px] shrink-0 overflow-y-auto border-r border-slate-200/80 bg-white px-5 py-7 lg:flex lg:flex-col">
-            <a href="index.php" className="mb-12 flex items-center gap-3 px-2" aria-label="Pinjam.in Perangkat IT">
-                <img src="assets/site-logo.png" alt="" className="h-14 w-14 rounded-xl object-contain" />
-                <span className="text-xl font-extrabold tracking-tight text-slate-900">pinjam<span className="text-blue-600">.in</span><span className="block text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">Perangkat IT</span></span>
-            </a>
-            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-400">Administrasi</p>
+        {mobileSidebarOpen && <button type="button" className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" aria-label="Tutup menu" onClick={() => setMobileSidebarOpen(false)} />}
+        <aside className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col overflow-y-auto border-r border-slate-200/80 bg-white px-4 py-6 transition-all duration-200 lg:sticky lg:top-0 lg:z-auto ${sidebarCollapsed ? "w-[270px] lg:w-[78px]" : "w-[270px] lg:w-[250px]"} ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
+            <div className={`mb-10 flex items-center ${showSidebarLabels ? "justify-between" : "justify-center"}`}>
+                <a href="index.php" className="flex min-w-0 items-center gap-3 px-1" aria-label="Pinjam.in Perangkat IT">
+                    <img src="assets/site-logo.png" alt="" className="h-11 w-11 shrink-0 rounded-xl object-contain" />
+                    {showSidebarLabels && <span className="text-lg font-extrabold tracking-tight text-slate-900">pinjam<span className="text-blue-600">.in</span><span className="block text-[9px] font-semibold uppercase tracking-[.14em] text-slate-400">Perangkat IT</span></span>}
+                </a>
+                <button type="button" onClick={() => setMobileSidebarOpen(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 lg:hidden" aria-label="Tutup menu">×</button>
+            </div>
+            {showSidebarLabels && <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.18em] text-slate-400">Administrasi</p>}
             <nav className="space-y-1.5" aria-label="Navigasi admin">
-                {adminSections.map(section => <a key={section.id} href={`#${section.id}`} onClick={event => { event.preventDefault(); setActiveSection(section.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-current={activeSection === section.id ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm transition ${activeSection === section.id ? "bg-blue-50 font-semibold text-blue-700" : "font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}><AdminIcon name={section.icon} className="h-[18px] w-[18px]" />{section.label}</a>)}
-                <a href="index.php" className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"><AdminIcon name="box" className="h-[18px] w-[18px]" />Halaman publik</a>
+                {adminSections.map(section => <a key={section.id} href={`#${section.id}`} title={!showSidebarLabels ? section.label : undefined} onClick={event => { event.preventDefault(); navigateSection(section.id); }} aria-current={activeSection === section.id ? "page" : undefined} className={`flex items-center ${showSidebarLabels ? "gap-3 px-3.5" : "justify-center px-2"} rounded-xl py-3 text-sm transition ${activeSection === section.id ? "bg-blue-50 font-semibold text-blue-700" : "font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}><AdminIcon name={section.icon} className="h-[18px] w-[18px] shrink-0" />{showSidebarLabels && section.label}</a>)}
+                <a href="index.php" title={!showSidebarLabels ? "Halaman publik" : undefined} className={`flex items-center ${showSidebarLabels ? "gap-3 px-3.5" : "justify-center px-2"} rounded-xl py-3 text-sm font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-900`}><AdminIcon name="box" className="h-[18px] w-[18px] shrink-0" />{showSidebarLabels && "Halaman publik"}</a>
             </nav>
-            <div className="mt-2 rounded-2xl bg-blue-50 p-4">
+            {showSidebarLabels && <div className="mt-3 rounded-2xl bg-blue-50 p-4">
                 <div className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-white text-blue-600"><AdminIcon name="users" /></div>
                 <p className="text-sm font-bold text-slate-800">Pantau peminjaman</p>
                 <p className="mt-1 text-xs leading-5 text-slate-500">Data peminjam diambil langsung dari transaksi database.</p>
-            </div>
+            </div>}
         </aside>
 
         <main className="min-w-0 flex-1">
             <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/90 backdrop-blur-xl">
                 <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-5 sm:px-8 xl:px-10">
-                    <div><p className="text-xs font-semibold text-slate-400 lg:hidden">Pinjam.in · Admin</p><p className="text-sm text-slate-500"><span className="hidden lg:inline">Dashboard / </span><span className="font-semibold text-slate-800">{currentSection.label}</span></p></div>
+                    <div className="flex min-w-0 items-center gap-3">
+                        <button type="button" onClick={() => {
+                            if (window.matchMedia("(min-width: 1024px)").matches) {
+                                setSidebarCollapsed(value => !value);
+                            } else {
+                                setMobileSidebarOpen(true);
+                            }
+                        }} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50" aria-label={sidebarExpanded ? "Tutup sidebar" : "Buka sidebar"} aria-expanded={sidebarExpanded}>
+                            <AdminIcon name="menu" />
+                        </button>
+                        <p className="truncate text-sm text-slate-500"><span className="hidden sm:inline">Dashboard / </span><span className="font-semibold text-slate-800">{currentSection.label}</span></p>
+                    </div>
                     <div className="flex items-center gap-3 sm:gap-4">
-                        <div className="grid h-10 w-10 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">{admin.nama.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase()}</div>
-                        <div className="hidden sm:block"><p className="text-sm font-bold text-slate-800">{admin.nama}</p><p className="text-xs text-slate-400">Administrator</p></div>
-                        <button type="button" onClick={() => setPasswordOpen(true)} className="rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-blue-600">Ganti password</button>
+                        <button type="button" onClick={() => navigateSection("profil")} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-100 text-sm font-bold text-blue-700" aria-label="Buka profil admin">
+                            {admin.profile_image ? <img src={admin.profile_image} alt="" className="h-full w-full object-cover" /> : adminInitials}
+                        </button>
+                        <button type="button" onClick={() => navigateSection("profil")} className="hidden text-left sm:block"><p className="text-sm font-bold text-slate-800">{admin.nama}</p><p className="text-xs text-slate-400">Administrator</p></button>
+                        <button type="button" onClick={() => setPasswordOpen(true)} className="hidden rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-blue-600 sm:block">Ganti password</button>
                         <form method="post">
                             <input type="hidden" name="action" value="logout" /><input type="hidden" name="csrf_token" value={csrfToken} />
                             <button type="submit" title="Keluar" aria-label="Keluar dari dashboard" className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"><AdminIcon name="logout" /></button>
                         </form>
                     </div>
                 </div>
-                <nav className="flex gap-5 overflow-x-auto border-t border-slate-100 px-5 py-2.5 text-xs font-medium text-slate-500 scrollbar-hide lg:hidden" aria-label="Navigasi mobile">
-                    {adminSections.map(section => <a key={section.id} href={`#${section.id}`} onClick={event => { event.preventDefault(); setActiveSection(section.id); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-current={activeSection === section.id ? "page" : undefined} className={`whitespace-nowrap ${activeSection === section.id ? "font-bold text-blue-700" : ""}`}>{section.label}</a>)}
-                </nav>
             </header>
 
-            <div className="mx-auto max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9 xl:px-10">
+            <div className="mx-auto max-w-[1440px] px-5 py-5 sm:px-8 sm:py-7 xl:px-10">
                 {activeSection === "overview" && <>
                 <section id="overview" className="relative isolate overflow-hidden rounded-[26px] bg-gradient-to-br from-[#004741] via-[#145e55] to-[#407d70] px-6 py-7 text-white shadow-xl shadow-[#004741]/10 sm:px-9 sm:py-9">
                     <div className="absolute -right-12 -top-24 -z-10 h-72 w-72 rounded-full border-[38px] border-white/10"></div>
@@ -158,9 +205,9 @@ function AdminApp() {
                 </>}
 
                 {activeSection === "peminjaman" &&
-                <section id="peminjaman" className="mt-9 scroll-mt-28" aria-labelledby="loansHeading">
-                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                        <div><p className="text-xs font-bold uppercase tracking-[.16em] text-blue-600">Informasi transaksi</p><h2 id="loansHeading" className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">Siapa saja yang meminjam?</h2><p className="mt-1 text-sm text-slate-500">Nama peminjam, detail alat, dan status setiap pengajuan.</p><p className="mt-1 text-xs text-slate-400" aria-live="polite">{loanRefreshError || "Data diperbarui otomatis setiap 10 detik."}</p></div>
+                <section id="peminjaman" className="scroll-mt-28" aria-labelledby="loansHeading">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 id="loansHeading" className="text-xl font-extrabold tracking-tight text-slate-900">Peminjaman</h2><p className="text-xs text-slate-500" aria-live="polite">{loanRefreshError || "Data diperbarui otomatis setiap 10 detik."}</p></div>
                         <label className="relative block w-full sm:max-w-[310px]">
                             <span className="sr-only">Cari peminjam atau alat</span><AdminIcon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
                             <input value={search} onChange={event => setSearch(event.target.value)} type="search" placeholder="Cari nama, kode, atau alat..." className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
@@ -225,9 +272,9 @@ function AdminApp() {
                 }
 
                 {activeSection === "perangkat" &&
-                <section id="perangkat" className="mt-10 scroll-mt-28" aria-labelledby="equipmentHeading">
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                        <div><p className="text-xs font-bold uppercase tracking-[.16em] text-blue-600">Inventaris</p><h2 id="equipmentHeading" className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">Kelola perangkat IT</h2><p className="mt-1 text-sm text-slate-500">Tambah perangkat atau perbarui stok dan kondisinya.</p></div>
+                <section id="perangkat" className="scroll-mt-28" aria-labelledby="equipmentHeading">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <h2 id="equipmentHeading" className="text-xl font-extrabold tracking-tight text-slate-900">Perangkat IT <span className="ml-2 text-xs font-normal text-slate-500">Kelola inventaris dan stok</span></h2>
                         {editing && <button type="button" onClick={() => setEditing(null)} className="text-sm font-semibold text-slate-500 hover:text-slate-800">Batal mengubah</button>}
                     </div>
                     <form key={editing ? editing.id : "new"} method="post" encType="multipart/form-data" className="mt-5 grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -261,8 +308,8 @@ function AdminApp() {
                 }
 
                 {activeSection === "akun" &&
-                <section id="akun" className="mt-10 scroll-mt-28" aria-labelledby="usersHeading">
-                    <div><p className="text-xs font-bold uppercase tracking-[.16em] text-blue-600">Pengguna</p><h2 id="usersHeading" className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">Akun peminjam</h2><p className="mt-1 text-sm text-slate-500">Lihat akun terdaftar dan aktifkan atau nonaktifkan aksesnya.</p></div>
+                <section id="akun" className="scroll-mt-28" aria-labelledby="usersHeading">
+                    <h2 id="usersHeading" className="text-xl font-extrabold tracking-tight text-slate-900">Akun peminjam <span className="ml-2 text-xs font-normal text-slate-500">Kelola akses akun terdaftar</span></h2>
                     <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                         <table className="w-full min-w-[620px] text-left text-sm">
                             <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Nama</th><th className="px-4 py-3">Username</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Aksi</th></tr></thead>
@@ -277,11 +324,37 @@ function AdminApp() {
                 }
 
                 {activeSection === "laporan" &&
-                <section id="laporan" className="mt-10 scroll-mt-28" aria-labelledby="reportsHeading">
-                    <div><p className="text-xs font-bold uppercase tracking-[.16em] text-blue-600">Laporan</p><h2 id="reportsHeading" className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">Ringkasan peminjaman</h2><p className="mt-1 text-sm text-slate-500">Rekap status dari seluruh transaksi yang tercatat.</p></div>
+                <section id="laporan" className="scroll-mt-28" aria-labelledby="reportsHeading">
+                    <h2 id="reportsHeading" className="text-xl font-extrabold tracking-tight text-slate-900">Laporan <span className="ml-2 text-xs font-normal text-slate-500">Rekap status transaksi</span></h2>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         {Object.entries(loanStatuses).map(([key, status]) => <article key={key} className="rounded-2xl border border-slate-200/80 bg-white p-4"><p className="text-xs text-slate-500">{status.label}</p><p className="mt-1 text-2xl font-extrabold text-slate-900">{loans.filter(loan => loan.status === key).length}</p></article>)}
                     </div>
+                </section>
+                }
+                {activeSection === "profil" &&
+                <section id="profil" className="mx-auto max-w-3xl scroll-mt-28" aria-labelledby="profileHeading">
+                    <h2 id="profileHeading" className="text-xl font-extrabold tracking-tight text-slate-900">Profil admin <span className="ml-2 text-xs font-normal text-slate-500">Perbarui nama dan foto profil</span></h2>
+                    <form method="post" encType="multipart/form-data" className="mt-4 grid gap-6 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:grid-cols-[180px_1fr] sm:p-7">
+                        <input type="hidden" name="action" value="profile_save" /><input type="hidden" name="csrf_token" value={csrfToken} /><input type="hidden" name="section" value="profil" />
+                        <div className="flex flex-col items-center gap-3">
+                            <div className="grid h-32 w-32 place-items-center overflow-hidden rounded-full bg-blue-100 text-3xl font-bold text-blue-700">
+                                {admin.profile_image ? <img src={admin.profile_image} alt={`Foto profil ${admin.nama}`} className="h-full w-full object-cover" /> : adminInitials}
+                            </div>
+                            <label className="w-full text-center text-xs font-semibold text-slate-600">Foto profil
+                                <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp" className="mt-2 block w-full text-xs font-normal file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-semibold file:text-blue-700" />
+                            </label>
+                            <p className="text-center text-[11px] text-slate-400">JPG, PNG, atau WebP · maks. 5 MB</p>
+                        </div>
+                        <div className="flex flex-col gap-4">
+                            <label className="text-xs font-semibold text-slate-600">Nama admin
+                                <input name="nama" required maxLength={100} defaultValue={admin.nama} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100" />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600">Username
+                                <input value={admin.username || ""} readOnly className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-normal text-slate-500" />
+                            </label>
+                            <button type="submit" className="mt-auto inline-flex h-11 items-center justify-center gap-2 self-start rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition hover:bg-blue-700"><AdminIcon name="user" className="h-4 w-4" />Simpan profil</button>
+                        </div>
+                    </form>
                 </section>
                 }
                 {passwordOpen && <div className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm">

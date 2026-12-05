@@ -8,11 +8,13 @@ session_start();
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/equipment_image.php';
 require_once __DIR__ . '/equipment_availability.php';
+require_once __DIR__ . '/admin_profile.php';
 
 function adminDatabaseConnection()
 {
     $pdo = createDatabaseConnection();
     ensureEquipmentImageSchema($pdo);
+    ensureAdminProfileSchema($pdo);
     return $pdo;
 }
 
@@ -31,7 +33,8 @@ $users = [];
 $categories = [];
 $pdo = null;
 $newEquipmentImage = null;
-$adminSectionIds = ['overview', 'peminjaman', 'perangkat', 'akun', 'laporan'];
+$newAdminProfileImage = null;
+$adminSectionIds = ['overview', 'peminjaman', 'perangkat', 'akun', 'laporan', 'profil'];
 $requestedSection = $_GET['section'] ?? ($_POST['section'] ?? '');
 $activeSection = in_array($requestedSection, $adminSectionIds, true) ? $requestedSection : 'overview';
 $submittedSection = $_POST['section'] ?? '';
@@ -47,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         session_regenerate_id(true);
         header('Location: admin.php');
         exit;
-    } elseif ($admin && in_array($_POST['action'] ?? '', ['equipment_save', 'equipment_delete', 'loan_status', 'user_status', 'password_change'], true)) {
+    } elseif ($admin && in_array($_POST['action'] ?? '', ['equipment_save', 'equipment_delete', 'loan_status', 'user_status', 'password_change', 'profile_save'], true)) {
         try {
             $pdo = adminDatabaseConnection();
             $activeStatement = $pdo->prepare(
@@ -62,7 +65,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $action = $_POST['action'];
-            if ($action === 'password_change') {
+            if ($action === 'profile_save') {
+                $name = trim((string) ($_POST['nama'] ?? ''));
+                if ($name === '' || mb_strlen($name) > 100) {
+                    throw new InvalidArgumentException('Nama admin wajib diisi dan maksimal 100 karakter.');
+                }
+
+                $imageStatement = $pdo->prepare(
+                    "SELECT profile_image FROM users WHERE id = :id AND role = 'admin' AND status = 'aktif' LIMIT 1"
+                );
+                $imageStatement->execute(['id' => $admin['id']]);
+                $previousProfileImage = $imageStatement->fetchColumn();
+                if ($previousProfileImage === false) {
+                    throw new InvalidArgumentException('Profil admin tidak ditemukan.');
+                }
+
+                $newAdminProfileImage = storeAdminProfileImageUpload();
+                $profileImage = $newAdminProfileImage ?: validAdminProfileImagePath($previousProfileImage);
+                $updateProfile = $pdo->prepare(
+                    "UPDATE users SET nama = :nama, profile_image = :profile_image
+                     WHERE id = :id AND role = 'admin' AND status = 'aktif'"
+                );
+                $updateProfile->execute([
+                    'nama' => $name,
+                    'profile_image' => $profileImage,
+                    'id' => $admin['id'],
+                ]);
+                $_SESSION['admin_user']['nama'] = $name;
+                $_SESSION['admin_user']['profile_image'] = $profileImage;
+                $admin['nama'] = $name;
+                $admin['profile_image'] = $profileImage;
+
+                if ($newAdminProfileImage && $previousProfileImage
+                    && !deleteAdminProfileImage($previousProfileImage)) {
+                    error_log('Unable to remove replaced admin profile image: ' . $previousProfileImage);
+                }
+                $_SESSION['admin_notice'] = 'Profil admin berhasil diperbarui.';
+                header('Location: admin.php?section=profil');
+                exit;
+            } elseif ($action === 'password_change') {
                 $currentPassword = (string) ($_POST['current_password'] ?? '');
                 $newPassword = (string) ($_POST['new_password'] ?? '');
                 $confirmation = (string) ($_POST['password_confirmation'] ?? '');
@@ -288,6 +329,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 deleteEquipmentImage($newEquipmentImage);
                 $newEquipmentImage = null;
             }
+            if ($newAdminProfileImage) {
+                deleteAdminProfileImage($newAdminProfileImage);
+                $newAdminProfileImage = null;
+            }
             if ($pdo && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
@@ -296,6 +341,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($newEquipmentImage) {
                 deleteEquipmentImage($newEquipmentImage);
                 $newEquipmentImage = null;
+            }
+            if ($newAdminProfileImage) {
+                deleteAdminProfileImage($newAdminProfileImage);
+                $newAdminProfileImage = null;
             }
             if ($pdo && $pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -307,8 +356,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 deleteEquipmentImage($newEquipmentImage);
                 $newEquipmentImage = null;
             }
+            if ($newAdminProfileImage) {
+                deleteAdminProfileImage($newAdminProfileImage);
+                $newAdminProfileImage = null;
+            }
             error_log('Admin equipment image error: ' . $exception->getMessage());
-            $errorMessage = 'Gambar tidak dapat disimpan. Periksa izin folder uploads dan coba lagi.';
+            $errorMessage = $action === 'profile_save'
+                ? 'Foto profil tidak dapat disimpan. Periksa izin folder uploads dan coba lagi.'
+                : 'Gambar perangkat tidak dapat disimpan. Periksa izin folder uploads dan coba lagi.';
         }
     }
 }
@@ -322,7 +377,7 @@ if ($admin && !$databaseError) {
     try {
         $pdo = $pdo ?: adminDatabaseConnection();
         $statement = $pdo->prepare(
-            "SELECT id, nama
+            "SELECT id, nama, username, profile_image
              FROM users
              WHERE id = :id AND role = 'admin' AND status = 'aktif'
              LIMIT 1"
@@ -337,7 +392,11 @@ if ($admin && !$databaseError) {
             exit;
         } else {
             $admin['nama'] = $activeAdmin['nama'];
+            $admin['username'] = $activeAdmin['username'];
+            $admin['profile_image'] = validAdminProfileImagePath($activeAdmin['profile_image']);
             $_SESSION['admin_user']['nama'] = $activeAdmin['nama'];
+            $_SESSION['admin_user']['username'] = $activeAdmin['username'];
+            $_SESSION['admin_user']['profile_image'] = $admin['profile_image'];
             $loanStatement = $pdo->query(
                 "SELECT
                     p.id,

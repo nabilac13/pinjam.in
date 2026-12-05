@@ -1,8 +1,0 @@
-<?php
-
-return [
-    'DB_HOST' => 'HOST_MYSQL_DARI_PANEL_HOSTING',
-    'DB_NAME' => 'NAMA_DATABASE',
-    'DB_USER' => 'USERNAME_DATABASE',
-    'DB_PASSWORD' => 'PASSWORD_DATABASE',
-];
